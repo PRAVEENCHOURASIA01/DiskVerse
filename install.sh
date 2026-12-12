@@ -24,7 +24,10 @@ need() { command -v "$1" >/dev/null 2>&1 || fail "'$1' is required but not insta
 
 need curl
 TMP="$(mktemp -d)"
-cleanup() { [ -n "${MNT:-}" ] && hdiutil detach "$MNT" -quiet >/dev/null 2>&1 || true; rm -rf "$TMP"; }
+cleanup() {
+  if [ -n "${MNT:-}" ]; then hdiutil detach "$MNT" -quiet >/dev/null 2>&1 || true; rmdir "$MNT" 2>/dev/null || true; fi
+  rm -rf "$TMP"
+}
 trap cleanup EXIT
 
 download() { # url dest
