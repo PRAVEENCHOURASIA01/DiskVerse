@@ -4,6 +4,8 @@
 
 DiskVerse runs on macOS, Windows and Linux. It is built with Tauri v2 (a Rust backend in a native webview) and React Three Fiber.
 
+![DiskVerse: your home folder as a solar system](docs/screenshots/overview.jpg)
+
 - **3D Solar System Explorer.** The folder you are in is the **star**. Its subfolders are **planets** (the largest 40). Each planet's subfolders are **moons**, and files over 1 MB form an **asteroid belt**. Double-click a planet to warp into it.
 - **Precision 2D table.** A sortable table that stays in sync with the 3D view.
 - **Smart Cleanup.** Finds `node_modules`, `target`, virtualenvs, `__pycache__`, Gradle and Xcode caches, and build output, but only when a project marker confirms them. Docker usage is shown read-only.
@@ -34,6 +36,17 @@ The installer downloads the latest release, installs it and opens DiskVerse. On 
 All versions are on the [Releases page](https://github.com/PRAVEENCHOURASIA01/DiskVerse/releases). Downloaded files trigger a one-time OS warning because the builds aren't signed with a paid certificate; see [Opening a downloaded build](#opening-a-downloaded-build-unsigned) below. The install commands above don't have this problem.
 
 ---
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Type lens: a ringed gas giant for a media folder, a cratered archive world and an ocean planet for images](docs/screenshots/type-lens.jpg) | ![A code folder as a dark world with glowing circuit-city lights on its night side](docs/screenshots/code-world.jpg) |
+| **Type lens.** Each folder becomes a world based on what it holds: gas giants for media (rings over 10 GB), cratered rock for archives, oceans and clouds for images. | **Code worlds** show glowing city lights on their night side. Every planet is lit by the star, so it has a day side, a twilight edge and a night side. |
+| ![A selected planet with the telemetry inspector on the left and the folder index on the right](docs/screenshots/inspector.jpg) | ![Smart Cleanup listing node_modules, Rust target and Xcode DerivedData folders, none selected](docs/screenshots/cleanup.jpg) |
+| **Inspector and index.** Click a planet to lock the camera onto it and see its sizes, counts and orbit. The table stays in sync with the 3D view. | **Smart Cleanup** lists only marker-verified caches and build output. Nothing is preselected, and everything goes to the Trash. |
+
+<sub>Screenshots use the built-in demo data, not a real disk.</sub>
 
 ## Privacy guarantees
 
