@@ -1,0 +1,110 @@
+{
+  "info": {
+    "name": "DiskVerse Dev API",
+    "_postman_id": "6a0d7f4e-2b1c-4f63-9a5e-d15c0e7a7420",
+    "description": "Read-only local REST API of the DiskVerse desktop app.\n\n1. Start DiskVerse with `--dev-api` or enable it in Settings → Local Dev REST API.\n2. Copy the per-session Bearer token from Settings and paste it into the `bearerToken` collection variable.\n3. Requests must NOT carry an `Origin` header and must use Host `127.0.0.1:7420` or `localhost:7420`.\n\nThe token changes every time DiskVerse starts.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{bearerToken}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:7420", "type": "string" },
+    { "key": "bearerToken", "value": "", "type": "string" },
+    { "key": "nodeId", "value": "0", "type": "string" },
+    { "key": "query", "value": "node_modules", "type": "string" }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('responds with JSON', () => pm.response.to.have.header('Content-Type'));",
+          "pm.test('no CORS headers are ever sent', () => pm.expect(pm.response.headers.has('Access-Control-Allow-Origin')).to.be.false);"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/api/health", "host": ["{{baseUrl}}"], "path": ["api", "health"] },
+        "description": "App version and a summary of the latest completed scan (null before the first scan)."
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status ok', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('ok'); });"] } }]
+    },
+    {
+      "name": "Drives",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/api/drives", "host": ["{{baseUrl}}"], "path": ["api", "drives"] },
+        "description": "Mounted volumes with total/available bytes."
+      }
+    },
+    {
+      "name": "Node by id",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/api/node/{{nodeId}}", "host": ["{{baseUrl}}"], "path": ["api", "node", "{{nodeId}}"] },
+        "description": "Directory node view: totals, children (with up to 12 moons for the first 40), top 20 files over 1 MB, ancestors. Node 0 is the scan root. 404 before a scan."
+      }
+    },
+    {
+      "name": "Search",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/search?q={{query}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "search"],
+          "query": [{ "key": "q", "value": "{{query}}" }]
+        },
+        "description": "Case-insensitive search over folder names and tracked files over 1 MB, largest first (max 200)."
+      }
+    },
+    {
+      "name": "Cleanup candidates",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/api/cleanup", "host": ["{{baseUrl}}"], "path": ["api", "cleanup"] },
+        "description": "Marker-verified cleanup candidates. Read-only: the API can never delete anything."
+      }
+    },
+    {
+      "name": "Security checks",
+      "item": [
+        {
+          "name": "Rejects missing token (401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/health", "host": ["{{baseUrl}}"], "path": ["api", "health"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('401', () => pm.response.to.have.status(401));"] } }]
+        },
+        {
+          "name": "Rejects any Origin header (403)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Origin", "value": "https://evil.example" }],
+            "url": { "raw": "{{baseUrl}}/api/health", "host": ["{{baseUrl}}"], "path": ["api", "health"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('403', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "Rejects foreign Host (421, DNS rebinding)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Host", "value": "rebind.evil.example:7420" }],
+            "url": { "raw": "{{baseUrl}}/api/health", "host": ["{{baseUrl}}"], "path": ["api", "health"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('421', () => pm.response.to.have.status(421));"] } }]
+        }
+      ]
+    }
+  ]
+}

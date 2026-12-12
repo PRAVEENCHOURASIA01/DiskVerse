@@ -1,0 +1,145 @@
+name: Release
+
+# Push a tag like v0.1.0 to build installers for macOS, Windows and Linux and
+# publish them as a GitHub release. The `publish` job also uploads copies with
+# fixed names (DiskVerse-macOS.dmg, …) so that
+#   https://github.com/<owner>/<repo>/releases/latest/download/<name>
+# always points at the newest build. The install scripts and README rely on that.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)build, e.g. v0.1.0"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: "--target universal-apple-darwin"
+            rust_targets: "aarch64-apple-darwin,x86_64-apple-darwin"
+          - platform: ubuntu-22.04
+            args: ""
+            rust_targets: ""
+          - platform: windows-latest
+            args: ""
+            rust_targets: ""
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Linux build dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - run: npm ci
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Ad-hoc signature: no Apple account needed, and Apple Silicon accepts the bundle.
+          APPLE_SIGNING_IDENTITY: ${{ startsWith(matrix.platform, 'macos') && '-' || '' }}
+        with:
+          tagName: ${{ env.TAG }}
+          releaseName: "DiskVerse ${{ env.TAG }}"
+          releaseBody: |
+            ## Install
+
+            **macOS / Linux** – paste into Terminal:
+            ```bash
+            curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/install.sh | bash
+            ```
+
+            **Windows** – paste into PowerShell:
+            ```powershell
+            irm https://raw.githubusercontent.com/${{ github.repository }}/main/install.ps1 | iex
+            ```
+
+            Or download a file below:
+            - macOS (Apple Silicon + Intel): `DiskVerse-macOS.dmg`
+            - Windows: `DiskVerse-Windows-setup.exe` (or `.msi`)
+            - Linux: `DiskVerse-Linux.AppImage`, `DiskVerse-Linux.deb`, `.rpm`
+
+            These builds are not notarized/code-signed with a paid certificate, so macOS
+            Gatekeeper and Windows SmartScreen will warn on first launch of a downloaded file.
+            The install commands above avoid that. See the README for details.
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Add fixed-name copies of the installers
+        run: |
+          set -euo pipefail
+          mkdir dl out && cd dl
+          gh release download "$TAG" --pattern '*'
+          ls -la
+          pick() { ls $1 2>/dev/null | head -n1; }
+          cp "$(pick '*universal.dmg')"        ../out/DiskVerse-macOS.dmg
+          cp "$(pick '*-setup.exe')"           ../out/DiskVerse-Windows-setup.exe
+          cp "$(pick '*.msi')"                 ../out/DiskVerse-Windows.msi
+          cp "$(pick '*.AppImage')"            ../out/DiskVerse-Linux.AppImage
+          cp "$(pick '*.deb')"                 ../out/DiskVerse-Linux.deb
+          cp "$(pick '*.rpm')"                 ../out/DiskVerse-Linux.rpm
+          cd ../out
+          gh release upload "$TAG" ./* --clobber
+      - name: Publish the release
+        run: gh release edit "$TAG" --draft=false --latest

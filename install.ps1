@@ -1,0 +1,47 @@
+# DiskVerse installer for Windows.
+#
+#   irm https://raw.githubusercontent.com/PRAVEENCHOURASIA01/DiskVerse/main/install.ps1 | iex
+#
+# Downloads the latest installer from GitHub Releases and installs DiskVerse for the
+# current user (no admin prompt). Set $env:DISKVERSE_VERSION = "v0.1.0" to pin a release.
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is much faster without the progress bar
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+$Repo = 'PRAVEENCHOURASIA01/DiskVerse'
+if ($env:DISKVERSE_VERSION) {
+    $Base = "https://github.com/$Repo/releases/download/$($env:DISKVERSE_VERSION)"
+} else {
+    $Base = "https://github.com/$Repo/releases/latest/download"
+}
+
+$Url = "$Base/DiskVerse-Windows-setup.exe"
+$Out = Join-Path $env:TEMP 'DiskVerse-setup.exe'
+
+Write-Host "==> Downloading DiskVerse..." -ForegroundColor Cyan
+try {
+    Invoke-WebRequest -Uri $Url -OutFile $Out -UseBasicParsing
+} catch {
+    Write-Host "error: download failed ($Url). Is there a published release yet? https://github.com/$Repo/releases" -ForegroundColor Red
+    return
+}
+
+# Files downloaded by PowerShell have no Mark-of-the-Web, so SmartScreen won't block the
+# unsigned installer. Unblock-File is a no-op safety net if something added it anyway.
+Unblock-File -Path $Out -ErrorAction SilentlyContinue
+
+Get-Process -Name 'diskverse','DiskVerse' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+Write-Host "==> Installing..." -ForegroundColor Cyan
+$p = Start-Process -FilePath $Out -ArgumentList '/S' -PassThru -Wait
+Remove-Item $Out -Force -ErrorAction SilentlyContinue
+if ($p.ExitCode -ne 0) {
+    Write-Host "error: installer exited with code $($p.ExitCode)." -ForegroundColor Red
+    return
+}
+
+Write-Host "==> Done! DiskVerse is installed and in your Start menu." -ForegroundColor Green
+$Exe = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'DiskVerse') -Filter '*.exe' -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -notmatch 'uninstall' } | Select-Object -First 1
+if ($Exe) { Start-Process $Exe.FullName }
