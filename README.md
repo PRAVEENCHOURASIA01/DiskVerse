@@ -13,6 +13,8 @@ DiskVerse runs on macOS, Windows and Linux. It is built with Tauri v2 (a Rust ba
 
 ## Install
 
+Quit DiskVerse before updating. Use the same package format as before. [SHA-256 checksums for the current release](https://github.com/PRAVEENCHOURASIA01/DiskVerse/releases/latest/download/SHA256SUMS).
+
 | | |
 |---|---|
 | macOS (Apple Silicon + Intel) | [**DiskVerse-macOS.dmg**](https://github.com/PRAVEENCHOURASIA01/DiskVerse/releases/latest/download/DiskVerse-macOS.dmg) |
@@ -138,7 +140,7 @@ npm run test:rust
 
 `npm run dev` on its own serves the UI in a normal browser with an in-memory **demo backend**, which is handy for UI work. The desktop app never uses it.
 
-To publish a release, bump `version` in `package.json` and `src-tauri/tauri.conf.json`, then push a tag:
+To publish a release, synchronize the version in package.json, package-lock.json, src-tauri/tauri.conf.json, src-tauri/Cargo.toml and Cargo.lock, then push a tag:
 ```bash
 git tag v0.2.0 && git push origin v0.2.0
 ```
