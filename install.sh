@@ -34,8 +34,18 @@ download() { # url dest
   say "Downloading $(basename "$2")…"
   curl -fL --progress-bar -o "$TMP/payload" "$1" || fail "Download failed: $1
 Is there a published release yet? See https://github.com/$REPO/releases"
-  curl -fsSL "$BASE/SHA256SUMS" -o "$TMP/checksums" || fail "No checksums. Choose a current installer from GitHub Releases."
-  expected=$(awk -v name="${1##*/}" '$2 == name {print $1}' "$TMP/checksums")
+  if [ "${DISKVERSE_VERSION:-}" = v0.1.0 ]; then
+    # The first release predates SHA256SUMS. Pin its verified asset digests.
+    case "${1##*/}" in
+      DiskVerse-macOS.dmg) expected=87a28388d0bffb0ad3e1c51db49d96addbe737b452c3c1361aa15990cbcbd16f ;;
+      DiskVerse-Linux.AppImage) expected=1f1a29f8dd8ff5852bb1272f45dd7e5c0edff3c0b228f35ecb82ea8a250e88a9 ;;
+      DiskVerse-Linux.deb) expected=7705bc9bfbf20debf43a4bb319185fc07fe15b11f75f1c458b28937e9c14abdb ;;
+      *) fail "Unexpected package" ;;
+    esac
+  else
+    curl -fsSL "$BASE/SHA256SUMS" -o "$TMP/checksums" || fail "No checksums. Choose a current installer from GitHub Releases."
+    expected=$(awk -v name="${1##*/}" '$2 == name {print $1}' "$TMP/checksums")
+  fi
   if command -v sha256sum >/dev/null; then actual=$(sha256sum "$TMP/payload"); else actual=$(shasum -a 256 "$TMP/payload"); fi
   [ "${actual%% *}" = "$expected" ] || fail "Checksum mismatch. No install was attempted."
   mv "$TMP/payload" "$2"
@@ -71,7 +81,8 @@ install_linux() {
 
   if [ "${DISKVERSE_APPIMAGE:-0}" != "1" ] && command -v apt-get >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1; then
     download "$BASE/DiskVerse-Linux.deb" "$TMP/diskverse.deb"
-    chmod a+r "$TMP/diskverse.deb" "$TMP"
+    chmod 755 "$TMP"
+    chmod 644 "$TMP/diskverse.deb"
     say "Installing the .deb package (sudo may ask for your password)…"
     sudo apt-get install -y "$TMP/diskverse.deb"
     say "Done! Launch DiskVerse from your app menu."
@@ -95,7 +106,7 @@ install_linux() {
 Type=Application
 Name=DiskVerse
 Comment=3D cosmic disk analyzer & smart cleanup
-Exec=$BIN/diskverse
+Exec="$BIN/diskverse"
 Icon=diskverse
 Categories=Utility;System;
 Terminal=false
@@ -104,7 +115,7 @@ EOF
 
   say "Done! DiskVerse is installed at $BIN/diskverse and in your app menu."
   case ":$PATH:" in *":$BIN:"*) ;; *) echo "    Add $BIN to your PATH to run 'diskverse' from a terminal." ;; esac
-  echo "    If it fails to start, install FUSE 2 (e.g. 'sudo apt install libfuse2' or 'sudo dnf install fuse-libs')."
+  echo "    If it fails to start, install FUSE 2 (libfuse2t64 on Ubuntu 24.04, libfuse2 on older Ubuntu or fuse-libs on Fedora)."
 }
 
 case "$(uname -s)" in

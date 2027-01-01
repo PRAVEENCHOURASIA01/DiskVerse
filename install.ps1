@@ -21,10 +21,15 @@ $Out = Join-Path $env:TEMP ("DiskVerse-" + [guid]::NewGuid() + ".exe")
 
 Write-Host "==> Downloading DiskVerse..." -ForegroundColor Cyan
 try {
-    $manifest = (Invoke-WebRequest -Uri "$Base/SHA256SUMS" -UseBasicParsing).Content
-    if ($manifest -is [byte[]]) { $manifest = [Text.Encoding]::UTF8.GetString($manifest) }
-    if ($manifest -notmatch '(?m)^([0-9a-f]{64})  DiskVerse-Windows-setup[.]exe\r?$') { throw 'No installer checksum' }
-    $expected = $Matches[1]
+    if ($env:DISKVERSE_VERSION -eq 'v0.1.0') {
+        # The first release predates SHA256SUMS.
+        $expected = '8a1de9565722e58e06eba2a020738b3a5e92f51f67610c822014ef19329a6bcc'
+    } else {
+        $manifest = (Invoke-WebRequest -Uri "$Base/SHA256SUMS" -UseBasicParsing).Content
+        if ($manifest -is [byte[]]) { $manifest = [Text.Encoding]::UTF8.GetString($manifest) }
+        if ($manifest -notmatch '(?m)^([0-9a-f]{64})  DiskVerse-Windows-setup[.]exe\r?$') { throw 'No installer checksum' }
+        $expected = $Matches[1]
+    }
     Invoke-WebRequest -Uri $Url -OutFile $Out -UseBasicParsing
     if ((Get-FileHash -Algorithm SHA256 $Out).Hash -ne $expected) { throw 'Checksum mismatch' }
 } catch {
@@ -34,6 +39,7 @@ try {
 }
 
 if (Get-Process -Name diskverse -ErrorAction SilentlyContinue) {
+    Remove-Item $Out -ErrorAction SilentlyContinue
     throw "Quit DiskVerse first, then retry."
 }
 Write-Host "==> Installing..." -ForegroundColor Cyan
@@ -45,6 +51,5 @@ if ($p.ExitCode -ne 0) {
 }
 
 Write-Host "==> Done! DiskVerse is installed and in your Start menu." -ForegroundColor Green
-$Exe = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'DiskVerse') -Filter '*.exe' -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -notmatch 'uninstall' } | Select-Object -First 1
-if ($Exe) { Start-Process $Exe.FullName }
+$Exe = Join-Path $env:LOCALAPPDATA 'DiskVerse\diskverse.exe'
+if (Test-Path -LiteralPath $Exe -PathType Leaf) { Start-Process -FilePath $Exe }
