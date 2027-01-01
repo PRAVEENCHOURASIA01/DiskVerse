@@ -32,8 +32,13 @@ trap cleanup EXIT
 
 download() { # url dest
   say "Downloading $(basename "$2")…"
-  curl -fL --progress-bar -o "$2" "$1" || fail "Download failed: $1
+  curl -fL --progress-bar -o "$TMP/payload" "$1" || fail "Download failed: $1
 Is there a published release yet? See https://github.com/$REPO/releases"
+  curl -fsSL "$BASE/SHA256SUMS" -o "$TMP/checksums" || fail "No checksums. Choose a current installer from GitHub Releases."
+  expected=$(awk -v name="${1##*/}" '$2 == name {print $1}' "$TMP/checksums")
+  if command -v sha256sum >/dev/null; then actual=$(sha256sum "$TMP/payload"); else actual=$(shasum -a 256 "$TMP/payload"); fi
+  [ "${actual%% *}" = "$expected" ] || fail "Checksum mismatch. No install was attempted."
+  mv "$TMP/payload" "$2"
 }
 
 install_macos() {
@@ -49,23 +54,13 @@ install_macos() {
   [ -w "$DEST" ] || DEST="$HOME/Applications"
   mkdir -p "$DEST"
 
-  if pgrep -if 'DiskVerse.app/Contents/MacOS' >/dev/null 2>&1; then
-    say "Quitting the running DiskVerse…"
-    osascript -e 'tell application "DiskVerse" to quit' >/dev/null 2>&1 || true
-    sleep 1
+  if [ -e "$DEST/DiskVerse.app" ] || [ -L "$DEST/DiskVerse.app" ]; then
+    fail "Quit DiskVerse and replace it manually from the official DMG. No files changed."
   fi
-
-  say "Installing to $DEST/DiskVerse.app…"
-  rm -rf "$DEST/DiskVerse.app"
+  codesign --verify --deep --strict "$MNT/DiskVerse.app" || fail "Bundle verification failed."
   ditto "$MNT/DiskVerse.app" "$DEST/DiskVerse.app"
-  # Files fetched with curl carry no quarantine flag; clear it anyway in case a proxy or
-  # security tool added one, so Gatekeeper doesn't report the unsigned app as "damaged".
-  xattr -dr com.apple.quarantine "$DEST/DiskVerse.app" 2>/dev/null || true
+  say "Installed. Open DiskVerse from Applications. Start with one folder."
 
-  say "Done! DiskVerse is in $DEST."
-  echo "    Tip: for complete results, grant Full Disk Access when the app asks"
-  echo "    (System Settings → Privacy & Security → Full Disk Access)."
-  open "$DEST/DiskVerse.app" || true
 }
 
 install_linux() {

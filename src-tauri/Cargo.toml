@@ -1,6 +1,6 @@
 [package]
 name = "diskverse"
-version = "0.1.0"
+version = "0.1.1"
 description = "DiskVerse - open-source 3D cosmic disk analyzer & smart cleanup"
 authors = ["DiskVerse contributors"]
 license = "MIT"

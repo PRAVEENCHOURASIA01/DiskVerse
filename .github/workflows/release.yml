@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag like v0.1.0 to build installers for macOS, Windows and Linux and
-# publish them as a GitHub release. The `publish` job also uploads copies with
+# publish them as a GitHub release. The `publish` job uses
 # fixed names (DiskVerse-macOS.dmg, …) so that
 #   https://github.com/<owner>/<repo>/releases/latest/download/<name>
 # always points at the newest build. The install scripts and README rely on that.
@@ -16,7 +16,7 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
@@ -42,7 +42,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
   build:
     needs: test
@@ -92,54 +92,86 @@ jobs:
           # Ad-hoc signature: no Apple account needed, and Apple Silicon accepts the bundle.
           APPLE_SIGNING_IDENTITY: ${{ startsWith(matrix.platform, 'macos') && '-' || '' }}
         with:
-          tagName: ${{ env.TAG }}
-          releaseName: "DiskVerse ${{ env.TAG }}"
-          releaseBody: |
-            ## Install
-
-            **macOS / Linux** – paste into Terminal:
-            ```bash
-            curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/install.sh | bash
-            ```
-
-            **Windows** – paste into PowerShell:
-            ```powershell
-            irm https://raw.githubusercontent.com/${{ github.repository }}/main/install.ps1 | iex
-            ```
-
-            Or download a file below:
-            - macOS (Apple Silicon + Intel): `DiskVerse-macOS.dmg`
-            - Windows: `DiskVerse-Windows-setup.exe` (or `.msi`)
-            - Linux: `DiskVerse-Linux.AppImage`, `DiskVerse-Linux.deb`, `.rpm`
-
-            These builds are not notarized/code-signed with a paid certificate, so macOS
-            Gatekeeper and Windows SmartScreen will warn on first launch of a downloaded file.
-            The install commands above avoid that. See the README for details.
-          releaseDraft: true
-          prerelease: false
           args: ${{ matrix.args }}
+      - name: Select one package of each supported type
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir out
+          pick() {
+            local found
+            found=$(find src-tauri/target -type f -path "*/release/bundle/*" -name "$1")
+            test -f "$found"
+            cp "$found" "out/$2"
+          }
+          case "$RUNNER_OS" in
+            macOS)
+              pick '*universal.dmg' DiskVerse-macOS.dmg
+              mkdir "$RUNNER_TEMP/check-dmg"
+              hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/check-dmg" out/DiskVerse-macOS.dmg
+              app="$RUNNER_TEMP/check-dmg/DiskVerse.app"
+              codesign --verify --deep --strict "$app"
+              lipo "$app/Contents/MacOS/diskverse" -verify_arch arm64 x86_64
+              hdiutil detach "$RUNNER_TEMP/check-dmg"
+              ;;
+            Windows)
+              pick '*-setup.exe' DiskVerse-Windows-setup.exe
+              pick '*.msi' DiskVerse-Windows.msi
+              ;;
+            Linux)
+              pick '*.deb' DiskVerse-Linux.deb
+              pick '*.rpm' DiskVerse-Linux.rpm
+              pick '*.AppImage' DiskVerse-Linux.AppImage
+              test "$(dpkg-deb -f out/DiskVerse-Linux.deb Architecture)" = amd64
+              sudo apt-get install -y ./out/DiskVerse-Linux.deb
+              test -x /usr/bin/diskverse
+              if ldd /usr/bin/diskverse | grep 'not found'; then exit 1; fi
+              ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ runner.os }}
+          path: out/
+          if-no-files-found: error
 
   publish:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Add fixed-name copies of the installers
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          pattern: packages-*
+          merge-multiple: true
+      - name: Verify release inputs
         run: |
           set -euo pipefail
-          mkdir dl out && cd dl
-          gh release download "$TAG" --pattern '*'
-          ls -la
-          pick() { ls $1 2>/dev/null | head -n1; }
-          cp "$(pick '*universal.dmg')"        ../out/DiskVerse-macOS.dmg
-          cp "$(pick '*-setup.exe')"           ../out/DiskVerse-Windows-setup.exe
-          cp "$(pick '*.msi')"                 ../out/DiskVerse-Windows.msi
-          cp "$(pick '*.AppImage')"            ../out/DiskVerse-Linux.AppImage
-          cp "$(pick '*.deb')"                 ../out/DiskVerse-Linux.deb
-          cp "$(pick '*.rpm')"                 ../out/DiskVerse-Linux.rpm
-          cd ../out
-          gh release upload "$TAG" ./* --clobber
-      - name: Publish the release
-        run: gh release edit "$TAG" --draft=false --latest
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "v$(jq -r .version package.json)" = "$TAG"
+          test "v$(jq -r .version src-tauri/tauri.conf.json)" = "$TAG"
+          test "v$(python3 -c 'import tomllib;print(tomllib.load(open("src-tauri/Cargo.toml","rb"))["package"]["version"])')" = "$TAG"
+          cd out
+          for f in DiskVerse-macOS.dmg DiskVerse-Windows-setup.exe DiskVerse-Windows.msi DiskVerse-Linux.{deb,rpm,AppImage}; do test -s "$f"; done
+          sha256sum DiskVerse-* > SHA256SUMS
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: 'out/*'
+      - name: Publish verified installers
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" out/* --draft --verify-tag --title "DiskVerse $TAG" --notes-file INSTALL.md
+          gh release download "$TAG" --dir check
+          cmp out/SHA256SUMS check/SHA256SUMS
+          (cd check && sha256sum --strict -c SHA256SUMS)
+          gh release edit "$TAG" --draft=false --latest

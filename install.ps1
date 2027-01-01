@@ -17,22 +17,25 @@ if ($env:DISKVERSE_VERSION) {
 }
 
 $Url = "$Base/DiskVerse-Windows-setup.exe"
-$Out = Join-Path $env:TEMP 'DiskVerse-setup.exe'
+$Out = Join-Path $env:TEMP ("DiskVerse-" + [guid]::NewGuid() + ".exe")
 
 Write-Host "==> Downloading DiskVerse..." -ForegroundColor Cyan
 try {
+    $manifest = (Invoke-WebRequest -Uri "$Base/SHA256SUMS" -UseBasicParsing).Content
+    if ($manifest -is [byte[]]) { $manifest = [Text.Encoding]::UTF8.GetString($manifest) }
+    if ($manifest -notmatch '(?m)^([0-9a-f]{64})  DiskVerse-Windows-setup[.]exe\r?$') { throw 'No installer checksum' }
+    $expected = $Matches[1]
     Invoke-WebRequest -Uri $Url -OutFile $Out -UseBasicParsing
+    if ((Get-FileHash -Algorithm SHA256 $Out).Hash -ne $expected) { throw 'Checksum mismatch' }
 } catch {
+    Remove-Item $Out -ErrorAction SilentlyContinue
     Write-Host "error: download failed ($Url). Is there a published release yet? https://github.com/$Repo/releases" -ForegroundColor Red
     return
 }
 
-# Files downloaded by PowerShell have no Mark-of-the-Web, so SmartScreen won't block the
-# unsigned installer. Unblock-File is a no-op safety net if something added it anyway.
-Unblock-File -Path $Out -ErrorAction SilentlyContinue
-
-Get-Process -Name 'diskverse','DiskVerse' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-
+if (Get-Process -Name diskverse -ErrorAction SilentlyContinue) {
+    throw "Quit DiskVerse first, then retry."
+}
 Write-Host "==> Installing..." -ForegroundColor Cyan
 $p = Start-Process -FilePath $Out -ArgumentList '/S' -PassThru -Wait
 Remove-Item $Out -Force -ErrorAction SilentlyContinue

@@ -13,27 +13,13 @@ DiskVerse runs on macOS, Windows and Linux. It is built with Tauri v2 (a Rust ba
 
 ## Install
 
-**macOS or Linux:** paste this into Terminal.
-```bash
-curl -fsSL https://raw.githubusercontent.com/PRAVEENCHOURASIA01/DiskVerse/main/install.sh | bash
-```
-
-**Windows:** paste this into PowerShell.
-```powershell
-irm https://raw.githubusercontent.com/PRAVEENCHOURASIA01/DiskVerse/main/install.ps1 | iex
-```
-
-The installer downloads the latest release, installs it and opens DiskVerse. On macOS it goes into `/Applications`. On Windows it installs for your user only, with no admin prompt. On Linux it uses the `.deb` through apt when that's available, and otherwise installs the AppImage to `~/.local/bin` with a menu entry.
-
-**Or download directly:**
-
 | | |
 |---|---|
 | macOS (Apple Silicon + Intel) | [**DiskVerse-macOS.dmg**](https://github.com/PRAVEENCHOURASIA01/DiskVerse/releases/latest/download/DiskVerse-macOS.dmg) |
-| Windows 10/11 | [**DiskVerse-Windows-setup.exe**](https://github.com/PRAVEENCHOURASIA01/DiskVerse/releases/latest/download/DiskVerse-Windows-setup.exe) · [.msi](https://github.com/PRAVEENCHOURASIA01/DiskVerse/releases/latest/download/DiskVerse-Windows.msi) |
+| Windows 10/11 x64 | [**DiskVerse-Windows-setup.exe**](https://github.com/PRAVEENCHOURASIA01/DiskVerse/releases/latest/download/DiskVerse-Windows-setup.exe) · [.msi](https://github.com/PRAVEENCHOURASIA01/DiskVerse/releases/latest/download/DiskVerse-Windows.msi) |
 | Linux (x86_64) | [**.AppImage**](https://github.com/PRAVEENCHOURASIA01/DiskVerse/releases/latest/download/DiskVerse-Linux.AppImage) · [.deb](https://github.com/PRAVEENCHOURASIA01/DiskVerse/releases/latest/download/DiskVerse-Linux.deb) · [.rpm](https://github.com/PRAVEENCHOURASIA01/DiskVerse/releases/latest/download/DiskVerse-Linux.rpm) |
 
-All versions are on the [Releases page](https://github.com/PRAVEENCHOURASIA01/DiskVerse/releases). Downloaded files trigger a one-time OS warning because the builds aren't signed with a paid certificate; see [Opening a downloaded build](#opening-a-downloaded-build-unsigned) below. The install commands above don't have this problem.
+All versions are on the [Releases page](https://github.com/PRAVEENCHOURASIA01/DiskVerse/releases). Downloaded files may trigger a warning because the builds aren't signed with a paid certificate; see [Opening a downloaded build](#opening-a-downloaded-build-unsigned) below.
 
 ---
 
@@ -104,24 +90,17 @@ The `build` / `dist` rule is strict. For example, a `dist/` that ships `.d.ts` d
 
 ## Opening a downloaded build (unsigned)
 
-DiskVerse is open source and isn't signed with a paid Apple or Microsoft certificate, so a file downloaded in a browser gets a warning the first time you open it. The one-line install commands avoid this.
+These files lack a verified Apple or Microsoft publisher identity. Download only from this repository. Stop on damage, malware, or policy alerts. Never turn off system protection.
 
-**macOS (Gatekeeper):**
-1. Open the `.dmg` and drag DiskVerse to Applications.
-2. Right-click DiskVerse, choose **Open**, then click **Open** again. Alternatively, go to *System Settings → Privacy & Security*, scroll down, and click **Open Anyway**.
-3. If macOS says the app is "damaged", clear the quarantine flag:
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/DiskVerse.app
-   ```
-4. For complete results, grant **Full Disk Access** using the amber badge.
+**Mac** — Drag the app from the DMG to Applications. Open it there. If you trust the file and only the developer is unverified, check System Settings → Privacy & Security for Open Anyway. Start with a folder you own. Full Disk Access is optional.
 
-**Windows (SmartScreen):** run the `-setup.exe` or `.msi`. When SmartScreen appears, click **More info → Run anyway**.
+**Windows** — Choose the x64 setup EXE. If the only warning concerns an unfamiliar app, verify the source before considering More info → Run anyway if offered. Keep WebView2 available.
 
 **Linux:**
 ```bash
 chmod +x DiskVerse-Linux.AppImage && ./DiskVerse-Linux.AppImage
 ```
-The AppImage needs FUSE 2 (`libfuse2` on Ubuntu/Debian). You can also install the `.deb` or `.rpm` instead.
+The AppImage needs FUSE 2 (`libfuse2` on older Ubuntu/Debian or `libfuse2t64` on Ubuntu 24.04). You can also install the `.deb` or `.rpm` instead.
 
 If you'd rather not run a prebuilt binary, build from source (below).
 
@@ -163,7 +142,7 @@ To publish a release, bump `version` in `package.json` and `src-tauri/tauri.conf
 ```bash
 git tag v0.2.0 && git push origin v0.2.0
 ```
-`.github/workflows/release.yml` runs the tests and builds a universal macOS `.dmg`, Windows `-setup.exe`/`.msi` and Linux `.AppImage`/`.deb`/`.rpm`. It then publishes the release and adds fixed-name copies (`DiskVerse-macOS.dmg` and so on). The install scripts and the download links above always fetch those copies from the latest release.
+`.github/workflows/release.yml` runs the tests and builds a universal macOS `.dmg`, Windows `-setup.exe`/`.msi` and Linux `.AppImage`/`.deb`/`.rpm`. It then verifies and publishes fixed-name packages (`DiskVerse-macOS.dmg` and so on). The install scripts and the download links above always fetch those copies from the latest release.
 
 ## Dev REST API and Postman
 
